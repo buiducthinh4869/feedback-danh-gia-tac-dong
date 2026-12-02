@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feedback Lớp Đánh giá tác động 🌸</title>
+<link rel="icon" href="assets/mascot.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito:wght@400;600;700;800&display=swap&subset=vietnamese" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<canvas id="petals"></canvas>
+
+<div class="wrap">
+  <img class="mascot" src="assets/mascot.jpg" alt="Bé hamster ôm bó hoa">
+  <div class="card">
+    <div id="formView">
+      <div class="center">
+        <div class="eyebrow">Lớp Đánh giá tác động · NCS</div>
+        <h1>Gửi feedback cho lớp nhé!</h1>
+        <p class="subtext">Mọi góp ý đều giúp buổi học sau tốt hơn. Bạn có thể ghi tên hoặc gửi ẩn danh, chỉ Thịnh đọc được feedback.</p>
+      </div>
+
+      <form id="fbForm" novalidate>
+        <label class="toggle" for="anon">
+          <input type="checkbox" id="anon">
+          <span class="switch"></span>
+          <span class="toggle-text"><b>Gửi ẩn danh</b><span>Bật lên thì tên của bạn sẽ không được lưu.</span></span>
+        </label>
+
+        <div class="field" id="nameField">
+          <label for="name">Tên của bạn <span class="hint">(không bắt buộc)</span></label>
+          <input type="text" id="name" maxlength="100" placeholder="Ví dụ: Nguyễn Văn A">
+        </div>
+
+        <div class="field">
+          <span class="label">Đánh giá chung về lớp</span>
+          <div class="stars" id="stars" role="radiogroup" aria-label="Đánh giá từ 1 đến 5">
+            <button type="button" class="star" data-v="1" aria-label="1 sao">🌸</button>
+            <button type="button" class="star" data-v="2" aria-label="2 sao">🌸</button>
+            <button type="button" class="star" data-v="3" aria-label="3 sao">🌸</button>
+            <button type="button" class="star" data-v="4" aria-label="4 sao">🌸</button>
+            <button type="button" class="star" data-v="5" aria-label="5 sao">🌸</button>
+          </div>
+          <div class="rating-label" id="ratingLabel"></div>
+        </div>
+
+        <div class="field">
+          <label for="useful">Điều bạn thấy hữu ích nhất</label>
+          <textarea id="useful" maxlength="5000" placeholder="Phương pháp, ví dụ Stata, cách giảng..."></textarea>
+        </div>
+        <div class="field">
+          <label for="improve">Điều cần cải thiện</label>
+          <textarea id="improve" maxlength="5000" placeholder="Tốc độ, độ khó, tài liệu, thời lượng..."></textarea>
+        </div>
+        <div class="field">
+          <label for="other">Góp ý khác <span class="hint">(chủ đề muốn học thêm, lời nhắn...)</span></label>
+          <textarea id="other" maxlength="5000" placeholder="Viết gì cũng được nha..."></textarea>
+        </div>
+
+        <div class="error" id="err"></div>
+        <button type="submit" class="primary" id="submitBtn">Gửi feedback 💌</button>
+      </form>
+    </div>
+
+    <div class="thanks" id="thanksView">
+      <h2>Cảm ơn bạn nhiều! 🌷</h2>
+      <p id="thanksMsg">Feedback của bạn đã được lưu lại.</p>
+      <button class="ghost" id="againBtn">Gửi thêm feedback</button>
+    </div>
+  </div>
+
+  <a class="bottom-link" href="admin.html">Thịnh đọc feedback →</a>
+</div>
+
+<script src="config.js"></script>
+<script src="assets/petals.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const labels = ['', 'Chưa ổn lắm', 'Tạm được', 'Ổn', 'Tốt', 'Rất tốt!'];
+  let rating = 0;
+
+  // Đánh giá hoa anh đào
+  const stars = [...document.querySelectorAll('.star')];
+  function paint(v) { stars.forEach(s => s.classList.toggle('on', +s.dataset.v <= v)); }
+  stars.forEach(s => {
+    s.addEventListener('mouseenter', () => paint(+s.dataset.v));
+    s.addEventListener('click', () => {
+      const v = +s.dataset.v;
+      rating = (rating === v) ? 0 : v; // bấm lại để bỏ chọn
+      paint(rating);
+      $('ratingLabel').textContent = rating ? labels[rating] : '';
+    });
+  });
+  $('stars').addEventListener('mouseleave', () => paint(rating));
+
+  // Ẩn danh
+  $('anon').addEventListener('change', e => {
+    $('name').disabled = e.target.checked;
+    if (e.target.checked) $('name').value = '';
+  });
+
+  function showErr(msg) { $('err').textContent = msg; $('err').style.display = 'block'; }
+
+  $('fbForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('err').style.display = 'none';
+    const anonymous = $('anon').checked;
+    const payload = {
+      anonymous: anonymous,
+      name: anonymous ? '' : $('name').value.trim(),
+      rating: rating || null,
+      useful: $('useful').value.trim(),
+      improve: $('improve').value.trim(),
+      other: $('other').value.trim()
+    };
+    if (!payload.rating && !payload.useful && !payload.improve && !payload.other) {
+      return showErr('Bạn chưa đánh giá hoặc viết góp ý nào.');
+    }
+    if (!window.SCRIPT_URL) return showErr('Web chưa được kết nối với Google Sheet (thiếu SCRIPT_URL trong config.js).');
+
+    const btn = $('submitBtn');
+    btn.disabled = true; btn.textContent = 'Đang gửi...';
+    try {
+      const res = await fetch(window.SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'unknown');
+      $('thanksMsg').textContent = (anonymous || !payload.name)
+        ? 'Feedback ẩn danh của bạn đã được lưu lại.'
+        : 'Cảm ơn ' + payload.name + ', feedback của bạn đã được lưu lại.';
+      $('formView').style.display = 'none';
+      $('thanksView').style.display = 'block';
+    } catch (err) {
+      showErr('Có lỗi khi gửi, bạn thử lại giúp mình nhé.');
+    }
+    btn.disabled = false; btn.textContent = 'Gửi feedback 💌';
+  });
+
+  $('againBtn').addEventListener('click', () => {
+    $('fbForm').reset();
+    $('name').disabled = false;
+    rating = 0; paint(0); $('ratingLabel').textContent = '';
+    $('thanksView').style.display = 'none';
+    $('formView').style.display = 'block';
+  });
+</script>
+</body>
+</html>

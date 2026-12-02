@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Đọc feedback · Lớp Đánh giá tác động</title>
+<link rel="icon" href="assets/mascot.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito:wght@400;600;700;800&display=swap&subset=vietnamese" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<canvas id="petals"></canvas>
+
+<div class="wrap">
+  <img class="mascot" src="assets/mascot.jpg" alt="Bé hamster ôm bó hoa">
+
+  <div class="card" id="gate">
+    <div class="center">
+      <div class="eyebrow">Chỉ dành cho Thịnh</div>
+      <h1>Đọc feedback</h1>
+      <p class="subtext">Nhập mật khẩu để xem feedback của lớp.</p>
+    </div>
+    <form id="gateForm">
+      <div class="field">
+        <label for="pw">Mật khẩu</label>
+        <input type="password" id="pw" placeholder="••••••••" autocomplete="current-password" required>
+      </div>
+      <div class="error" id="gateErr"></div>
+      <button type="submit" class="primary" id="gateBtn">Mở feedback 🔓</button>
+    </form>
+  </div>
+
+  <div class="card wide" id="board" style="display:none;">
+    <div class="center">
+      <div class="eyebrow">Lớp Đánh giá tác động · NCS</div>
+      <h1>Feedback của lớp 🌸</h1>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="num" id="sCount">0</div><div class="lbl">feedback</div></div>
+      <div class="stat"><div class="num" id="sAvg">–</div><div class="lbl">điểm trung bình (/5)</div></div>
+      <div class="stat"><div class="num" id="sAnon">0</div><div class="lbl">gửi ẩn danh</div></div>
+    </div>
+    <div class="toolbar">
+      <span class="hint" id="updated"></span>
+      <button class="ghost" id="reloadBtn">Tải lại ↻</button>
+    </div>
+    <div id="list"></div>
+  </div>
+
+  <a class="bottom-link" href="index.html">← Quay lại trang gửi feedback</a>
+</div>
+
+<script src="config.js"></script>
+<script src="assets/petals.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  let password = '';
+
+  function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  const pad = n => String(n).padStart(2, '0');
+  function fmt(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return esc(iso);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())} · ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+  }
+
+  async function api(body) {
+    const res = await fetch(window.SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    });
+    return res.json();
+  }
+
+  function render(items) {
+    items.sort((a, b) => new Date(b.time) - new Date(a.time));
+    const rated = items.filter(i => i.rating >= 1 && i.rating <= 5);
+    $('sCount').textContent = items.length;
+    $('sAvg').textContent = rated.length ? (rated.reduce((s, i) => s + i.rating, 0) / rated.length).toFixed(2) : '–';
+    $('sAnon').textContent = items.filter(i => i.anonymous).length;
+    $('updated').textContent = 'Cập nhật lúc ' + fmt(new Date().toISOString());
+
+    if (!items.length) { $('list').innerHTML = '<div class="empty">Chưa có feedback nào. 🌱</div>'; return; }
+
+    const sec = (k, v) => v ? `<div class="fb-sec"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>` : '';
+    $('list').innerHTML = items.map(i => `
+      <div class="fb-card">
+        <div class="fb-head">
+          <div class="fb-name">${esc(i.name)}${i.anonymous ? '<span class="tag">ẩn danh</span>' : ''}</div>
+          <div class="fb-time">${fmt(i.time)}</div>
+        </div>
+        ${i.rating >= 1 ? `<div class="fb-rating">${'🌸'.repeat(Math.min(5, i.rating | 0))}<span style="opacity:.25">${'🌸'.repeat(5 - Math.min(5, i.rating | 0))}</span></div>` : ''}
+        ${sec('Hữu ích nhất', i.useful)}
+        ${sec('Cần cải thiện', i.improve)}
+        ${sec('Góp ý khác', i.other)}
+      </div>`).join('');
+  }
+
+  async function load() {
+    $('list').innerHTML = '<div class="empty">Đang tải...</div>';
+    try {
+      const data = await api({ action: 'read', password });
+      if (!data.ok) throw new Error(data.error);
+      render(data.items || []);
+    } catch (e) {
+      $('list').innerHTML = '<div class="empty">Không tải được feedback, thử lại nhé.</div>';
+    }
+  }
+
+  $('gateForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('gateErr').style.display = 'none';
+    if (!window.SCRIPT_URL) { $('gateErr').textContent = 'Thiếu SCRIPT_URL trong config.js.'; $('gateErr').style.display = 'block'; return; }
+    const btn = $('gateBtn');
+    btn.disabled = true; btn.textContent = 'Đang kiểm tra...';
+    password = $('pw').value;
+    try {
+      const data = await api({ action: 'read', password });
+      if (data.ok) {
+        $('gate').style.display = 'none';
+        $('board').style.display = 'block';
+        render(data.items || []);
+      } else {
+        $('gateErr').textContent = data.error === 'wrong_password' ? 'Mật khẩu không đúng.' : 'Có lỗi, thử lại nhé.';
+        $('gateErr').style.display = 'block';
+      }
+    } catch (err) {
+      $('gateErr').textContent = 'Không kết nối được tới Google Sheet.';
+      $('gateErr').style.display = 'block';
+    }
+    btn.disabled = false; btn.textContent = 'Mở feedback 🔓';
+  });
+
+  $('reloadBtn').addEventListener('click', load);
+</script>
+</body>
+</html>
